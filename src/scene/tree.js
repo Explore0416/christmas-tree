@@ -287,7 +287,7 @@ function buildTree(scene, Q, rng) {
   }
 
   // 实例化松针
-  const needleGeo = new THREE.ConeGeometry(0.0065, 0.13, 5);
+  const needleGeo = new THREE.ConeGeometry(0.007, 0.13, 3);
   needleGeo.translate(0, 0.05, 0);
   const needleMat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.05 });
   const needles = new THREE.InstancedMesh(needleGeo, needleMat, needleMats.length);
@@ -448,7 +448,7 @@ function buildLights(scene, Q, tierData) {
         vColor = aColor;
         vTw = 0.72 + 0.28 * sin(uTime * 2.1 + aPhase);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = min(uPix * 170.0 * vTw / -mv.z, 26.0);
+        gl_PointSize = min(uPix * 200.0 * vTw / -mv.z, 30.0);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
@@ -459,7 +459,7 @@ function buildLights(scene, Q, tierData) {
         float halo = smoothstep(0.5, 0.12, d);
         float core = smoothstep(0.18, 0.0, d);
         vec3 col = vColor * (0.8 + 0.2 * vTw) + vec3(1.0, 0.95, 0.85) * core * 0.7;
-        gl_FragColor = vec4(col * (0.8 + 0.2 * vTw), halo * 0.75);
+        gl_FragColor = vec4(col * (0.8 + 0.2 * vTw), halo * 0.85);
       }`,
   });
   const pts = new THREE.Points(g, m);
@@ -469,7 +469,7 @@ function buildLights(scene, Q, tierData) {
   const warmLights = [];
   if (Q.innerLights > 0) {
     for (let i = 0; i < Q.innerLights; i++) {
-      const l = new THREE.PointLight(0xffc37a, 1.6, 3.4, 2);
+      const l = new THREE.PointLight(0xffc37a, 2.6, 3.6, 2);
       const a = (i / Q.innerLights) * Math.PI * 2;
       const r = 0.5 + (i % 2) * 0.55;
       const y = 0.9 + (i / Q.innerLights) * 2.6;
@@ -567,7 +567,7 @@ export function makeMiniTree(matNeedle, matBranch, rng, needlesPerBranch = 46) {
     }
   }
   g.add(mergeGeos(branchGeos, matBranch));
-  const needleGeo = new THREE.ConeGeometry(0.0065, 0.13, 5);
+  const needleGeo = new THREE.ConeGeometry(0.007, 0.13, 3);
   needleGeo.translate(0, 0.05, 0);
   const needles = new THREE.InstancedMesh(needleGeo, matNeedle, needleMats.length);
   const dummy = new THREE.Object3D();

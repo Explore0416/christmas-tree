@@ -102,3 +102,38 @@
 }
 .bless-item .del:hover { background: rgba(224, 90, 78, 0.3); }
 .empty { text-align: center; color: var(--text-dim); font-size: 14px; padding: 20px 0; }
+
+/* 申请与树列表 */
+.app-item, .tree-item {
+  background: rgba(255,255,255,0.05);
+  border-radius: 14px; padding: 14px; margin-bottom: 10px;
+}
+.app-item.highlight { outline: 2px solid var(--gold); animation: hl 1.6s ease 2; }
+@keyframes hl { 0%,100% { background: rgba(240,195,108,0.05); } 50% { background: rgba(240,195,108,0.22); } }
+.app-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.app-head b { color: var(--cream); font-weight: normal; font-size: 15px; }
+.app-head .st { font-size: 12px; color: var(--text-dim); }
+.app-line { font-size: 13px; color: var(--text-dim); margin-bottom: 6px; word-break: break-all; }
+.app-line a { color: #ffd98a; }
+.app-reason {
+  font-size: 13.5px; line-height: 1.7; color: var(--text);
+  background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.app-slug {
+  font-size: 12px; color: #ffd98a; background: rgba(240,195,108,0.1);
+  border-radius: 10px; padding: 8px 10px; word-break: break-all; margin-bottom: 8px;
+}
+.app-slug .copy-btn, .tree-item .del {
+  border: none; background: rgba(240,195,108,0.15); color: #ffd98a;
+  font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+}
+.tree-item .del { background: rgba(224,90,78,0.15); color: #ff9d8a; }
+.app-actions { display: flex; gap: 10px; margin-top: 8px; }
+.primary.sm { padding: 8px 16px; font-size: 13.5px; }
+.ghost-btn.sm { padding: 7px 14px; font-size: 13px; }
+.approve-tip {
+  background: rgba(240,195,108,0.12); border: 1px solid rgba(240,195,108,0.3);
+  color: #ffe6b0; font-size: 13px; padding: 9px 12px; border-radius: 12px;
+  margin-bottom: 14px; line-height: 1.6;
+}

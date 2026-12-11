@@ -373,3 +373,86 @@ function fmtTime(ts) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+
+/* ---------- 加载遮罩 ---------- */
+export function hideLoader() {
+  const el = document.getElementById("bootLoader");
+  if (el) {
+    el.classList.add("hide");
+    setTimeout(() => el.remove(), 800);
+  }
+}
+
+/* ---------- 申请我的圣诞树 ---------- */
+export function initApply(onSubmitApply) {
+  const btn = document.getElementById("btnApply");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    document.getElementById("applyModal").classList.add("show");
+  });
+  document.getElementById("applyClose").addEventListener("click", () => {
+    document.getElementById("applyModal").classList.remove("show");
+  });
+  document.getElementById("applySubmit").addEventListener("click", async () => {
+    const name = document.getElementById("applyName").value.trim();
+    const contact = document.getElementById("applyContact").value.trim();
+    const reason = document.getElementById("applyReason").value.trim();
+    if (!name) { toast("写下你的名字吧 🌱"); return; }
+    if (!contact) { toast("留个联系方式，方便通知你 📮"); return; }
+    if (!reason) { toast("说说是想把这棵树用在哪里呀 🎄"); return; }
+    const btn = document.getElementById("applySubmit");
+    btn.disabled = true; btn.textContent = "投递中…";
+    let ok = false;
+    try {
+      ok = await onSubmitApply({ name, contact, reason });
+      if (ok) document.getElementById("applyModal").classList.remove("show");
+    } catch (e) {
+      toast("出了点小状况，再试一次吧 🙏");
+    } finally {
+      btn.disabled = false; btn.textContent = "提交申请 💌";
+    }
+  });
+}
+
+/* ---------- 树查看密码门 ---------- */
+export function showPwdGate(verify) {
+  const gate = document.getElementById("pwdGate");
+  if (!gate) return;
+  gate.classList.add("show");
+  const go = async () => {
+    const pwd = document.getElementById("treePwd").value;
+    if (!pwd) return;
+    const btn = document.getElementById("treePwdGo");
+    btn.disabled = true; btn.textContent = "验证中…";
+    const ok = await verify(pwd);
+    btn.disabled = false; btn.textContent = "进入";
+    if (!ok) document.getElementById("treePwdErr").textContent = "密码不对哦，问问树主人吧 🙈";
+  };
+  document.getElementById("treePwdGo").addEventListener("click", go);
+  document.getElementById("treePwd").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+}
+
+/* ---------- 群岛卡片 ---------- */
+export function showIslandCard(island) {
+  const card = document.getElementById("islandCard");
+  if (!card) return;
+  document.getElementById("islandTitle").textContent = island.title || "圣诞树";
+  document.getElementById("islandOwner").textContent = "by " + (island.owner || "神秘人");
+  const note = document.getElementById("islandNote");
+  note.style.display = "none";
+  const go = document.getElementById("islandGo");
+  go.textContent = "前往这棵树 →";
+  card.classList.add("show");
+  card.dataset.slug = island.slug;
+}
+export function bindIslandCard() {
+  const card = document.getElementById("islandCard");
+  if (!card) return;
+  document.getElementById("islandClose").addEventListener("click", () => card.classList.remove("show"));
+  card.addEventListener("click", (e) => { if (e.target === card) card.classList.remove("show"); });
+  document.getElementById("islandGo").addEventListener("click", () => {
+    const slug = card.dataset.slug;
+    if (slug) location.href = "/t/" + slug;
+  });
+}

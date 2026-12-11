@@ -6,7 +6,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
-import { buildEnvironment } from "./scene/env.js";
+import { buildEnvironment, glowSprite } from "./scene/env.js";
 import { createTree, makeMiniTree } from "./scene/tree.js";
 import { CardSystem } from "./scene/cards.js";
 import { initUI, toast, openDetail } from "./ui.js";
@@ -21,13 +21,13 @@ const QUALITY = {
     antialias: true, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5), shadows: false, bloom: true, bloomStrength: 0.25, bloomThreshold: 0.85, msaa: 4, toneMapping: "aces", envInt: 0.5,
     needlesPerBranch: 220, snowCaps: false, snowCount: 480, snowSize: 11, fillPuffs: 70,
     sparkle: false, baubles: 14, lights: 120, innerLights: 3, aniso: 4,
-    miniTrees: true, miniNeedles: 85,
+    miniTrees: true, miniNeedles: 48,
   },
   refined: {
-    antialias: true, pixelRatio: Math.min(window.devicePixelRatio || 1, 2), shadows: true, bloom: true, bloomStrength: 0.28, bloomThreshold: 0.87, msaa: 8, toneMapping: "agx", envInt: 0.75,
-    needlesPerBranch: 460, snowCaps: true, snowCount: 520, snowSize: 11, fillPuffs: 120,
+    antialias: true, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75), shadows: true, bloom: true, bloomStrength: 0.28, bloomThreshold: 0.87, msaa: 4, toneMapping: "agx", envInt: 0.55,
+    needlesPerBranch: 460, snowCaps: true, snowCount: 520, snowSize: 11, fillPuffs: 105,
     sparkle: true, baubles: 22, lights: 200, innerLights: 5, aniso: 8,
-    miniTrees: true, miniNeedles: 130,
+    miniTrees: true, miniNeedles: 70,
   },
 };
 
@@ -47,6 +47,9 @@ let app = null;
 const params = new URLSearchParams(location.search);
 const urlMode = params.get("quality") || params.get("mode");
 let mode = urlMode || localStorage.getItem("ct_mode");
+const pathTree = location.pathname.match(/^\/t\/([a-z0-9-]+)\/?$/);
+const treeSlug = pathTree ? pathTree[1] : null;
+const apiBase = treeSlug ? `/api/t/${treeSlug}` : "/api";
 
 const ui = initUI({
   onMode(m) {
@@ -55,7 +58,7 @@ const ui = initUI({
   },
   uploadAvatar: (dataUrl) => api.uploadAvatar(dataUrl),
   onSubmit: async (payload) => {
-    const r = await api.createBlessing(payload);
+    const r = await api.post(apiBase + "/blessings", payload);
     window.__lastSubmit = { keys: r && Object.keys(r), hasItem: !!(r && r.item), appSet: !!app, ts: Date.now() };
     if (r && r.item && app) {
       try {
@@ -65,7 +68,7 @@ const ui = initUI({
       } catch (e) {
         console.warn("3D 挂卡异常（祝福已保存，刷新后可见）:", e);
       }
-      toast("挂好啦！你的祝福已经在树上了 🎄");
+      toast(onlyHangUrl ? "挂好啦！记得前往查看页面看看它 📎" : "挂好啦！你的祝福已经在树上了 🎄");
       return true;
     }
     toast(r && r.error === "activity_disabled" ? "活动暂时没有开启哦" : "网络不太顺畅，再试一次吧 ☁️");
@@ -94,14 +97,14 @@ async function boot(modeName) {
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = Q.toneMapping === "agx" ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = 0.72;
   if (Q.shadows) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x232848, 14, 46);
+  scene.fog = new THREE.Fog(0x1c2140, 11, 40);
 
   const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 160);
   const narrow = innerWidth / innerHeight < 0.75;   // 手机竖屏拉远取全景
@@ -129,10 +132,10 @@ async function boot(modeName) {
   {
     const nc = nightCanvas.getContext("2d");
     const ng = nc.createLinearGradient(0, 0, 0, 512);
-    ng.addColorStop(0, "#070a1c");
-    ng.addColorStop(0.42, "#141b3d");
-    ng.addColorStop(0.62, "#2c2a4e");
-    ng.addColorStop(0.72, "#4a3a52");
+    ng.addColorStop(0, "#04060f");
+    ng.addColorStop(0.42, "#0e1228");
+    ng.addColorStop(0.62, "#1e1c38");
+    ng.addColorStop(0.72, "#342c44");
     ng.addColorStop(0.82, "#1a1626");
     ng.addColorStop(1, "#0c0a16");
     nc.fillStyle = ng;
@@ -157,13 +160,13 @@ async function boot(modeName) {
   scene.environmentIntensity = Q.envInt;
 
   // 灯光
-  const hemi = new THREE.HemisphereLight(0x93a7d9, 0x40342c, 0.3);
+  const hemi = new THREE.HemisphereLight(0x8fa3d9, 0x352c26, 0.24);
   scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffd4a8, 1.35);
+  const key = new THREE.DirectionalLight(0xd6e0f5, 0.9);
   key.position.set(6, 9, 5);
   if (Q.shadows) {
     key.castShadow = true;
-    key.shadow.mapSize.set(4096, 4096);
+    key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.left = -7; key.shadow.camera.right = 7;
     key.shadow.camera.top = 7; key.shadow.camera.bottom = -7;
     key.shadow.camera.far = 25;
@@ -172,7 +175,7 @@ async function boot(modeName) {
     key.shadow.radius = 4;
   }
   scene.add(key);
-  const moonFill = new THREE.DirectionalLight(0x6d82d8, 0.42);
+  const moonFill = new THREE.DirectionalLight(0x6d82d8, 0.6);
   moonFill.position.set(-8, 11, -6);
   scene.add(moonFill);
 
@@ -186,7 +189,8 @@ async function boot(modeName) {
   const cards = new CardSystem(scene, Q, rng);
   window.__bootStage = "mini-trees";
 
-  // 远景精致小树
+  // 远景精致小树（主树页面上，前几棵是"群岛"：别人的圣诞树）
+  const miniGroups = [];
   if (Q.miniTrees) {
     const miniNeedleMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05, color: 0xffffff });
     const miniBranchMat = new THREE.MeshStandardMaterial({ color: 0x4a3120, roughness: 1 });
@@ -194,12 +198,10 @@ async function boot(modeName) {
     spots.forEach(([x, y, z, s]) => {
       const t = makeMiniTree(miniNeedleMat, miniBranchMat, rng, Q.miniNeedles);
       t.traverse((o) => { if (o.isMesh || o.isInstancedMesh) o.material.side = THREE.FrontSide; });
-      // 暗色偏蓝绿，融入夜色
       t.scale.setScalar(s);
       t.position.set(x, y, z);
       t.rotation.y = rng() * Math.PI * 2;
       scene.add(t);
-      // 远景树整体压暗
       t.traverse((o) => {
         if (o.isInstancedMesh) {
           const c = new THREE.Color(0.45, 0.62, 0.5);
@@ -207,17 +209,66 @@ async function boot(modeName) {
           o.instanceColor.needsUpdate = true;
         }
       });
+      miniGroups.push(t);
+    });
+    // 群岛标记：岛树顶部放一颗缓缓浮动的光珠 + 透明碰撞柱
+    if (!treeSlug) {
+      const islandBeacons = [];
+      miniGroups.forEach((t) => {
+        const beacon = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: glowSprite("180,220,255", 128), transparent: true,
+          blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85,
+        }));
+        beacon.scale.setScalar(0.5);
+        beacon.position.set(0, 2.7, 0);
+        beacon.userData.isBeacon = true;
+        t.add(beacon);
+        islandBeacons.push(beacon);
+        const hit = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.9, 0.9, 3.4, 8),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hit.position.set(0, 1.7, 0);
+        hit.userData.islandHit = true;
+        t.add(hit);
+      });
+      window.__islandBeacons = islandBeacons;
+      window.__islandHits = miniGroups.map((t) => t.children.find((c) => c.userData.islandHit));
+    }
+  }
+
+  /* ---------- 群岛数据与交互（主树页面） ---------- */
+  if (!treeSlug) {
+    api.get("/api/islands").then((r) => {
+      const list = (r && r.islands) || [];
+      const hits = window.__islandHits || [];
+      const beacons = window.__islandBeacons || [];
+      list.slice(0, hits.length).forEach((island, i) => {
+        if (hits[i]) {
+          hits[i].userData.island = island;
+          if (beacons[i]) beacons[i].userData.island = island;
+        }
+      });
+      islands.push(...list.slice(0, hits.length));
+      if (list.length > 0) {
+        $("#treeSub").textContent = "树旁的小树是别人的圣诞树，点一点就能串门 ✨";
+      }
     });
   }
 
   // 后期
   let composer = null, bloomPass = null;
   if (Q.bloom) {
-    const rt = new THREE.WebGLRenderTarget(2, 2, {
-      samples: Q.msaa,
-      type: THREE.HalfFloatType,
-    });
-    composer = new EffectComposer(renderer, rt);
+    try {
+      const rt = new THREE.WebGLRenderTarget(2, 2, {
+        samples: Q.msaa,
+        type: THREE.HalfFloatType,
+      });
+      composer = new EffectComposer(renderer, rt);
+    } catch (e) {
+      console.warn("MSAA render target unavailable, fallback:", e);
+      composer = new EffectComposer(renderer);
+    }
     composer.setPixelRatio(Q.pixelRatio);
     composer.setSize(innerWidth, innerHeight);
     composer.addPass(new RenderPass(scene, camera));
@@ -230,22 +281,59 @@ async function boot(modeName) {
   /* ---------- 数据 ---------- */
   let items = [];
   let isAdmin = false;
+  let onlyHangUrl = null;
+  const islands = [];
+
+  ui.hideLoader();
+
+  if (treeSlug) {
+    $("#btnHome").style.display = "";
+  } else {
+    $("#btnApply").style.display = "";
+    ui.initApply(async (payload) => {
+      const r = await api.post("/api/apply", payload);
+      if (r && r.ok) { toast("申请已提交，等待审核 ✨ 邮件已寄出"); return true; }
+      toast(r && r.error === "too_many" ? "申请太频繁啦，明天再试 🌙" : r && r.error === "bad_contact" ? "联系方式格式不太对哦" : "提交失败，再试一次吧 ☁️");
+      return false;
+    });
+  }
+
   loadConfig();
   loadBlessings();
 
   async function loadConfig() {
-    const cfg = await api.config();
-    const name = (cfg && cfg.name) || DEFAULT_NAME;
+    const cfg = await api.get(apiBase + "/config");
+    if (treeSlug && cfg && cfg.needPassword && !sessionStorage.getItem("ct_view_" + treeSlug)) {
+      // 密码门：验证通过后刷新进入
+      ui.showPwdGate(async (pwd) => {
+        const v = await api.post(apiBase + "/verify", { password: pwd });
+        if (v && v.ok) {
+          sessionStorage.setItem("ct_view_" + treeSlug, "1");
+          location.reload();
+          return true;
+        }
+        return false;
+      });
+      window.__bootStage = "pwd-gate";
+      $("#bootLoader").classList.add("hide");
+      return; // 验证前不加载场景数据
+    }
+    const name = (cfg && cfg.title) || (cfg && cfg.name) || DEFAULT_NAME;
     document.title = name;
     $("#treeTitle").textContent = name;
     if (cfg && cfg.enabled === false) {
       document.body.classList.add("activity-off");
       $("#activityOff").style.display = "";
     }
+    if (treeSlug && cfg && cfg.onlyHangUrl) {
+      onlyHangUrl = cfg.onlyHangUrl;
+      $("#onlyHangLink").href = onlyHangUrl;
+      $("#onlyHangBar").style.display = "";
+    }
   }
 
   async function loadBlessings() {
-    const r = await api.blessings();
+    const r = await api.get(apiBase + "/blessings");
     if (r && r.items) {
       items = r.items;
       isAdmin = items.some((i) => i.hidden);
@@ -258,7 +346,7 @@ async function boot(modeName) {
     }
   }
 
-  api.visit(); // 访问计数（每会话一次）
+  if (!treeSlug) api.visit(); // 主树访问计数
 
   /* ---------- 交互 ---------- */
   const raycaster = new THREE.Raycaster();
@@ -283,10 +371,27 @@ async function boot(modeName) {
     const dt = performance.now() - downInfo.t;
     downInfo = null;
     if (Math.hypot(dx, dy) > 9 || dt > 700) return;   // 是拖动，不是点击
+    // 群岛树点击（主树页面）
+    if (!treeSlug) {
+      pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(window.__islandHits || [], false);
+      if (hits.length) {
+        const island = hits[0].object.userData.island;
+        if (island) {
+          ui.showIslandCard(island);
+          return;
+        }
+      }
+    }
     const hit = castAt(e.clientX, e.clientY);
     if (hit) {
       focusOnCard(hit);
-      openDetail(hit.item, { isAdmin });
+      if (onlyHangUrl) {
+        toast("这棵树只接受祝福挂载，完整祝福请前往查看页面 📎");
+      } else {
+        openDetail(hit.item, { isAdmin });
+      }
     } else {
       $("#detailModal").classList.remove("show");
       restoreCamera();
@@ -377,6 +482,16 @@ async function boot(modeName) {
 
     cards.update(t, dt);
 
+    // 群岛光珠浮动
+    const beacons = window.__islandBeacons || [];
+    for (let i = 0; i < beacons.length; i++) {
+      const b = beacons[i];
+      if (b && b.material) {
+        b.position.y = 2.7 + Math.sin(t * 1.6 + i) * 0.12;
+        b.material.opacity = 0.55 + Math.sin(t * 2.1 + i * 1.3) * 0.25;
+      }
+    }
+
     // 入场
     if (intro.t < intro.dur) {
       intro.t += dt;
@@ -403,7 +518,13 @@ async function boot(modeName) {
       mouseMoved = false;
       const hit = castAt(lastMouse.x, lastMouse.y);
       cards.setHover(hit);
-      renderer.domElement.style.cursor = hit ? "pointer" : "";
+      let islandHover = false;
+      if (!hit && !treeSlug) {
+        pointer.set((lastMouse.x / innerWidth) * 2 - 1, -(lastMouse.y / innerHeight) * 2 + 1);
+        raycaster.setFromCamera(pointer, camera);
+        islandHover = (raycaster.intersectObjects(window.__islandHits || [], false) || []).length > 0;
+      }
+      renderer.domElement.style.cursor = (hit || islandHover) ? "pointer" : "";
     }
 
     if (composer) composer.render();
@@ -447,6 +568,11 @@ async function boot(modeName) {
 
   window.__bootStage = "app-ready";
   app = { cards, items: [] };
+  ui.hideLoader();
+  if (treeSlug) {
+    const hb = document.getElementById("btnHome");
+    if (hb) hb.style.display = "";
+  }
   Object.defineProperty(app, "items", { get: () => items });
   window.__bootStage = "done";
 }

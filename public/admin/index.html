@@ -13,7 +13,8 @@
 <!-- 登录 -->
 <div id="loginView" class="center-view">
   <div class="admin-card login-card">
-    <h1>🎄 圣诞树 · 小后屋</h1>
+    <h1 id="loginTitle">🎄 圣诞树 · 小后屋</h1>
+    <p id="approveTip" class="approve-tip" style="display:none"></p>
     <input type="password" id="pwd" placeholder="管理密码" autocomplete="current-password">
     <button id="loginBtn" class="primary">开门 🔑</button>
     <p id="loginErr"></p>
@@ -24,7 +25,7 @@
 <!-- 后台 -->
 <div id="dashView" style="display:none">
   <header class="admin-top">
-    <h1>🎄 圣诞树管理</h1>
+    <h1 id="dashTitle">🎄 圣诞树管理</h1>
     <button id="logoutBtn" class="chip">🚪</button>
   </header>
 
@@ -41,6 +42,17 @@
       </div>
     </section>
 
+    <!-- 申请与树账号 -->
+    <section class="admin-card" id="appsSection">
+      <h2>圣诞树申请 🌱</h2>
+      <div id="appsList"></div>
+    </section>
+
+    <section class="admin-card" id="treesSection">
+      <h2>已创建的圣诞树 🏝️</h2>
+      <div id="treesList"></div>
+    </section>
+
     <!-- 设置 -->
     <section class="admin-card">
       <h2>活动设置 🎛️</h2>
@@ -53,6 +65,22 @@
           <input type="checkbox" id="setEnabled"> 🎄 开启活动
           <span class="tip">（关闭后大家只能看树，不能挂祝福）</span>
         </label>
+      </div>
+      <div class="form-row" id="rowPublic" style="display:none">
+        <label class="hidden-check" style="margin:0">
+          <input type="checkbox" id="setPublic"> 🏝️ 出现在群岛
+          <span class="tip">（公开后，别人能在主树旁看到你这棵树并前往）</span>
+        </label>
+      </div>
+      <div class="form-row" id="rowNeedPwd" style="display:none">
+        <label class="hidden-check" style="margin:0">
+          <input type="checkbox" id="setNeedPwd"> 🔐 查看需要密码
+        </label>
+        <input id="setViewPwd" type="text" placeholder="设置查看密码（至少4位）" style="display:none; margin-top:10px">
+      </div>
+      <div class="form-row" id="rowOnlyHang" style="display:none">
+        <label>只挂位 · 查看跳转链接（可选，留空关闭）</label>
+        <input id="setOnlyHang" placeholder="https://...  （访客只能挂祝福，查看将跳转到这个链接）">
       </div>
       <button id="saveSettings" class="primary">保存</button>
 

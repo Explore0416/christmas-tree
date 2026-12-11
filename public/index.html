@@ -24,6 +24,25 @@
   <button id="btnMusic" class="chip" title="背景音乐">🎵</button>
   <button id="btnMode" class="chip" title="画质">⚙️</button>
   <button id="btnBless" class="primary">挂个祝福 🎁</button>
+  <button id="btnApply" class="chip apply-chip" title="申请我的圣诞树">🌱</button>
+</div>
+<button id="btnHome" class="chip home-chip" style="display:none" title="回到主树">🌲</button>
+<div id="onlyHangBar" style="display:none">📎 这棵树只接受祝福挂载，完整祝福请前往 <a id="onlyHangLink" target="_blank" rel="noopener">查看页面</a> 查看</div>
+
+<div id="bootLoader">
+  <div class="boot-flake">❄</div>
+  <p>正在点亮小树…</p>
+</div>
+
+<div id="pwdGate" class="overlay">
+  <div class="mode-box" style="text-align:center">
+    <h2>这棵树设置了查看密码 🔐</h2>
+    <div class="pwd-box">
+      <input type="password" id="treePwd" placeholder="输入查看密码" autocomplete="off">
+      <button id="treePwdGo" class="primary">进入</button>
+      <p id="treePwdErr"></p>
+    </div>
+  </div>
 </div>
 
 <!-- 模式选择 -->
@@ -85,6 +104,31 @@
     </label>
 
     <button id="blessSubmit" class="primary big">挂上树 🎄</button>
+  </div>
+</div>
+
+<!-- 申请弹窗 -->
+<div id="applyModal" class="overlay">
+  <div class="modal apply-box">
+    <button class="close" id="applyClose">✕</button>
+    <h2>申请我的圣诞树 🌱</h2>
+    <p class="apply-sub">填写以下信息，树主人审核通过后，你就会拥有一棵自己的圣诞树，并获得专属管理链接和密码。</p>
+    <div class="form-line"><label>你的名字</label><input id="applyName" maxlength="20" placeholder="怎么称呼你"></div>
+    <div class="form-line"><label>联系方式</label><input id="applyContact" maxlength="60" placeholder="邮箱或手机号（用于通知审核结果）"></div>
+    <div class="form-line"><label>申请理由</label><textarea id="applyReason" maxlength="300" style="height:80px" placeholder="想把这棵树用在哪里？"></textarea></div>
+    <button id="applySubmit" class="primary big">提交申请 💌</button>
+  </div>
+</div>
+
+<!-- 岛卡片 -->
+<div id="islandCard" class="overlay">
+  <div class="modal island-box">
+    <button class="close" id="islandClose">✕</button>
+    <div class="island-emoji">🌲</div>
+    <h2 id="islandTitle">圣诞树</h2>
+    <p id="islandOwner" class="island-owner"></p>
+    <p id="islandNote" class="island-note" style="display:none"></p>
+    <button id="islandGo" class="primary big">前往这棵树 →</button>
   </div>
 </div>
 

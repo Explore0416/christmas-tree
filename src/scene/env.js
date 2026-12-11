@@ -154,7 +154,7 @@ function buildMoon(scene) {
 
 function buildGround(scene, Q) {
   const mat = new THREE.MeshStandardMaterial({
-    color: 0xbccae2, roughness: 1.0, metalness: 0.0,
+    color: 0x9fb0d0, roughness: 1.0, metalness: 0.0,
   });
   const ground = new THREE.Mesh(new THREE.CircleGeometry(62, 56), mat);
   ground.rotation.x = -Math.PI / 2;
