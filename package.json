@@ -1,0 +1,15 @@
+{
+  "name": "christmas-tree",
+  "version": "1.0.0",
+  "description": "3D Christmas tree with blessing cards",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "wrangler pages dev public --port 8788"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "esbuild": "^0.24.0",
+    "three": "^0.170.0",
+    "wrangler": "^3.95.0"
+  }
+}

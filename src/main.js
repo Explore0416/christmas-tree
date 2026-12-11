@@ -1,0 +1,460 @@
+// 主程序：渲染、画质模式、交互
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+import { buildEnvironment } from "./scene/env.js";
+import { createTree, makeMiniTree } from "./scene/tree.js";
+import { CardSystem } from "./scene/cards.js";
+import { initUI, toast, openDetail } from "./ui.js";
+import { api } from "./api.js";
+import { DEFAULT_NAME } from "./data.js";
+
+const $ = (s) => document.querySelector(s);
+
+/* ---------- 画质配置 ---------- */
+const QUALITY = {
+  balanced: {
+    antialias: true, pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5), shadows: false, bloom: true, bloomStrength: 0.25, bloomThreshold: 0.85, msaa: 4, toneMapping: "aces", envInt: 0.5,
+    needlesPerBranch: 220, snowCaps: false, snowCount: 480, snowSize: 11, fillPuffs: 70,
+    sparkle: false, baubles: 14, lights: 120, innerLights: 3, aniso: 4,
+    miniTrees: true, miniNeedles: 85,
+  },
+  refined: {
+    antialias: true, pixelRatio: Math.min(window.devicePixelRatio || 1, 2), shadows: true, bloom: true, bloomStrength: 0.28, bloomThreshold: 0.87, msaa: 8, toneMapping: "agx", envInt: 0.75,
+    needlesPerBranch: 460, snowCaps: true, snowCount: 520, snowSize: 11, fillPuffs: 120,
+    sparkle: true, baubles: 22, lights: 200, innerLights: 5, aniso: 8,
+    miniTrees: true, miniNeedles: 130,
+  },
+};
+
+/* 确定性随机（保证每次加载树形一致、美观） */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let app = null;
+
+/* ---------- 启动 ---------- */
+const params = new URLSearchParams(location.search);
+const urlMode = params.get("quality") || params.get("mode");
+let mode = urlMode || localStorage.getItem("ct_mode");
+
+const ui = initUI({
+  onMode(m) {
+    localStorage.setItem("ct_mode", m);
+    location.reload();
+  },
+  uploadAvatar: (dataUrl) => api.uploadAvatar(dataUrl),
+  onSubmit: async (payload) => {
+    const r = await api.createBlessing(payload);
+    window.__lastSubmit = { keys: r && Object.keys(r), hasItem: !!(r && r.item), appSet: !!app, ts: Date.now() };
+    if (r && r.item && app) {
+      try {
+        app.cards.addBlessing(r.item);
+        app.items.push(r.item);
+        focusCardByItem(r.item);
+      } catch (e) {
+        console.warn("3D 挂卡异常（祝福已保存，刷新后可见）:", e);
+      }
+      toast("挂好啦！你的祝福已经在树上了 🎄");
+      return true;
+    }
+    toast(r && r.error === "activity_disabled" ? "活动暂时没有开启哦" : "网络不太顺畅，再试一次吧 ☁️");
+    return false;
+  },
+});
+
+if (!mode) {
+  ui.showMode();
+} else {
+  boot(mode === "refined" ? "refined" : "balanced");
+}
+
+async function boot(modeName) {
+  window.__bootStage = "start";
+  if (!checkWebGL()) { window.__bootStage = "no-webgl"; return; }
+  const Q = QUALITY[modeName];
+
+  window.__bootStage = "renderer";
+  const canvas = document.getElementById("scene");
+  const renderer = new THREE.WebGLRenderer({
+    canvas, antialias: Q.antialias, alpha: false,
+    powerPreference: "high-performance",
+  });
+  renderer.setPixelRatio(Q.pixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = Q.toneMapping === "agx" ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.82;
+  if (Q.shadows) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x232848, 14, 46);
+
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 160);
+  const narrow = innerWidth / innerHeight < 0.75;   // 手机竖屏拉远取全景
+  const camHome = narrow ? new THREE.Vector3(6.0, 3.3, 8.2) : new THREE.Vector3(4.6, 2.7, 6.3);
+  const targetHome = new THREE.Vector3(0, 1.8, 0);
+  camera.position.set(9.5, 5.2, 11.5);
+  camera.lookAt(targetHome);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(targetHome);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enablePan = false;
+  controls.minDistance = 1.15;
+  controls.maxDistance = 14;
+  controls.minPolarAngle = 0.14;
+  controls.maxPolarAngle = 1.52;   // 不允许钻到地面以下
+  controls.rotateSpeed = 0.85;
+  controls.enabled = false;        // 入场动画期间锁定
+
+  // 夜色环境光：程序化夜空 IBL（冷蓝天穹 + 地平线暖光），统一夜景氛围
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const nightCanvas = document.createElement("canvas");
+  nightCanvas.width = 1024; nightCanvas.height = 512;
+  {
+    const nc = nightCanvas.getContext("2d");
+    const ng = nc.createLinearGradient(0, 0, 0, 512);
+    ng.addColorStop(0, "#070a1c");
+    ng.addColorStop(0.42, "#141b3d");
+    ng.addColorStop(0.62, "#2c2a4e");
+    ng.addColorStop(0.72, "#4a3a52");
+    ng.addColorStop(0.82, "#1a1626");
+    ng.addColorStop(1, "#0c0a16");
+    nc.fillStyle = ng;
+    nc.fillRect(0, 0, 1024, 512);
+    // 月亮方向亮斑
+    const mg = nc.createRadialGradient(280, 130, 10, 280, 130, 150);
+    mg.addColorStop(0, "rgba(255,240,210,0.5)");
+    mg.addColorStop(1, "rgba(255,240,210,0)");
+    nc.fillStyle = mg;
+    nc.fillRect(0, 0, 1024, 512);
+    // 地平线暖光斑
+    const wg = nc.createRadialGradient(700, 370, 20, 700, 370, 220);
+    wg.addColorStop(0, "rgba(255,190,120,0.35)");
+    wg.addColorStop(1, "rgba(255,190,120,0)");
+    nc.fillStyle = wg;
+    nc.fillRect(0, 0, 1024, 512);
+  }
+  const nightTex = new THREE.CanvasTexture(nightCanvas);
+  nightTex.mapping = THREE.EquirectangularReflectionMapping;
+  nightTex.colorSpace = THREE.SRGBColorSpace;
+  scene.environment = pmrem.fromEquirectangular(nightTex).texture;
+  scene.environmentIntensity = Q.envInt;
+
+  // 灯光
+  const hemi = new THREE.HemisphereLight(0x93a7d9, 0x40342c, 0.3);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(0xffd4a8, 1.35);
+  key.position.set(6, 9, 5);
+  if (Q.shadows) {
+    key.castShadow = true;
+    key.shadow.mapSize.set(4096, 4096);
+    key.shadow.camera.left = -7; key.shadow.camera.right = 7;
+    key.shadow.camera.top = 7; key.shadow.camera.bottom = -7;
+    key.shadow.camera.far = 25;
+    key.shadow.bias = -0.0002;
+    key.shadow.normalBias = 0.02;
+    key.shadow.radius = 4;
+  }
+  scene.add(key);
+  const moonFill = new THREE.DirectionalLight(0x6d82d8, 0.42);
+  moonFill.position.set(-8, 11, -6);
+  scene.add(moonFill);
+
+  window.__bootStage = "env";
+  // 场景内容
+  const rng = mulberry32(20261225);
+  const env = buildEnvironment(scene, Q, rng);
+  window.__bootStage = "tree-build";
+  const tree = createTree(scene, Q, rng);
+  window.__bootStage = "cards";
+  const cards = new CardSystem(scene, Q, rng);
+  window.__bootStage = "mini-trees";
+
+  // 远景精致小树
+  if (Q.miniTrees) {
+    const miniNeedleMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05, color: 0xffffff });
+    const miniBranchMat = new THREE.MeshStandardMaterial({ color: 0x4a3120, roughness: 1 });
+    const spots = [[-5.5, 0, -7, 1.15], [-8.5, 0, -4, 0.9], [6.5, 0, -8, 1.2], [9, 0, -2.5, 0.85], [-4, 0, -10, 1.05], [4, 0, -11, 1.0], [11, 0, -6, 0.95], [-9, 0, -8.5, 0.8]];
+    spots.forEach(([x, y, z, s]) => {
+      const t = makeMiniTree(miniNeedleMat, miniBranchMat, rng, Q.miniNeedles);
+      t.traverse((o) => { if (o.isMesh || o.isInstancedMesh) o.material.side = THREE.FrontSide; });
+      // 暗色偏蓝绿，融入夜色
+      t.scale.setScalar(s);
+      t.position.set(x, y, z);
+      t.rotation.y = rng() * Math.PI * 2;
+      scene.add(t);
+      // 远景树整体压暗
+      t.traverse((o) => {
+        if (o.isInstancedMesh) {
+          const c = new THREE.Color(0.45, 0.62, 0.5);
+          for (let i = 0; i < o.count; i++) o.setColorAt(i, c);
+          o.instanceColor.needsUpdate = true;
+        }
+      });
+    });
+  }
+
+  // 后期
+  let composer = null, bloomPass = null;
+  if (Q.bloom) {
+    const rt = new THREE.WebGLRenderTarget(2, 2, {
+      samples: Q.msaa,
+      type: THREE.HalfFloatType,
+    });
+    composer = new EffectComposer(renderer, rt);
+    composer.setPixelRatio(Q.pixelRatio);
+    composer.setSize(innerWidth, innerHeight);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), Q.bloomStrength, 0.75, Q.bloomThreshold);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+  }
+
+  window.__bootStage = "postfx";
+  /* ---------- 数据 ---------- */
+  let items = [];
+  let isAdmin = false;
+  loadConfig();
+  loadBlessings();
+
+  async function loadConfig() {
+    const cfg = await api.config();
+    const name = (cfg && cfg.name) || DEFAULT_NAME;
+    document.title = name;
+    $("#treeTitle").textContent = name;
+    if (cfg && cfg.enabled === false) {
+      document.body.classList.add("activity-off");
+      $("#activityOff").style.display = "";
+    }
+  }
+
+  async function loadBlessings() {
+    const r = await api.blessings();
+    if (r && r.items) {
+      items = r.items;
+      isAdmin = items.some((i) => i.hidden);
+      cards.setBlessings(items.filter((i) => !i.hidden || isAdmin));
+    } else {
+      $("#treeSub").textContent = "先转一转这棵树吧 ✨";
+    }
+    if (items.length === 0) {
+      $("#treeSub").textContent = "这棵树还空着，挂上第一份祝福吧 🎁";
+    }
+  }
+
+  api.visit(); // 访问计数（每会话一次）
+
+  /* ---------- 交互 ---------- */
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let downInfo = null;
+  let focusState = null;   // { prevP, prevT, tween }
+  let hoverCooldown = 0, mouseMoved = false;
+
+  function castAt(x, y) {
+    pointer.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    return cards.raycast(raycaster);
+  }
+
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    downInfo = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!downInfo) return;
+    const dx = e.clientX - downInfo.x, dy = e.clientY - downInfo.y;
+    const dt = performance.now() - downInfo.t;
+    downInfo = null;
+    if (Math.hypot(dx, dy) > 9 || dt > 700) return;   // 是拖动，不是点击
+    const hit = castAt(e.clientX, e.clientY);
+    if (hit) {
+      focusOnCard(hit);
+      openDetail(hit.item, { isAdmin });
+    } else {
+      $("#detailModal").classList.remove("show");
+      restoreCamera();
+    }
+  });
+
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    mouseMoved = true;
+    lastMouse.x = e.clientX; lastMouse.y = e.clientY;
+  });
+
+  $("#detailClose").addEventListener("click", () => restoreCamera());
+  $("#detailModal").addEventListener("click", (e) => {
+    if (e.target === $("#detailModal")) { $("#detailModal").classList.remove("show"); restoreCamera(); }
+  });
+
+  function focusCardByItem(item) {
+    const c = cards.cards.find((c) => c.item === item);
+    if (c) focusOnCard(c);
+  }
+
+  function focusOnCard(card) {
+    const wp = new THREE.Vector3();
+    card.pivot.getWorldPosition(wp);
+    const prevP = camera.position.clone();
+    const prevT = controls.target.clone();
+    const dir = new THREE.Vector3().subVectors(camera.position, wp).normalize();
+    const dist = 1.45;
+    const toT = wp.clone();
+    const toP = wp.clone().addScaledVector(dir, dist);
+    toP.y = Math.max(wp.y + 0.1, Math.min(toP.y, wp.y + 0.9));
+    tweenCamera(toP, toT, 0.9);
+    focusState = { prevP, prevT };
+  }
+
+  function restoreCamera() {
+    if (!focusState) return;
+    const p = focusState.prevP.clone(), tt = focusState.prevT.clone();
+    focusState = null;
+    tweenCamera(p, tt, 0.9);
+  }
+
+  function tweenCamera(toP, toT, dur) {
+    focusState = focusState || {};
+    focusState.tween = {
+      t: 0, dur,
+      fromP: camera.position.clone(), toP: toP.clone(),
+      fromT: controls.target.clone(), toT: toT.clone(),
+    };
+    controls.enabled = false;
+  }
+
+  /* ---------- 入场动画 ---------- */
+  const shotMode = params.has("shot");
+  const intro = { t: 0, dur: shotMode ? 0 : 2.4, fromP: camera.position.clone() };
+  if (shotMode) {
+    const az = parseFloat(params.get("az") || "35");
+    const el = parseFloat(params.get("el") || "16");
+    const dist = parseFloat(params.get("dist") || "8.4");
+    const phi = THREE.MathUtils.degToRad(90 - el);
+    const theta = THREE.MathUtils.degToRad(az);
+    camera.position.setFromSphericalCoords(dist, phi, theta).add(targetHome);
+    camera.lookAt(targetHome);
+    controls.enabled = true;
+  }
+
+  /* ---------- 循环 ---------- */
+  const clock = new THREE.Clock();
+  const tmpP = new THREE.Vector3(), tmpT = new THREE.Vector3();
+  const easeInOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  const easeOut = (k) => 1 - Math.pow(1 - k, 3);
+
+  let shotFrames = 0;
+  function tick() {
+    if (shotMode && shotFrames >= 4) return;   // 截图模式只渲染几帧
+    requestAnimationFrame(tick);
+    const dt = Math.min(clock.getDelta(), 0.1);
+    const t = clock.elapsedTime;
+
+    // 时间 uniform
+    if (tree.lights.mat) tree.lights.mat.uniforms.uTime.value = t;
+    if (env.snow) env.snow.uniforms.uTime.value = t;
+    if (env.stars) env.stars.material.uniforms.uTime.value = t;
+    if (tree.star) {
+      tree.star.star.rotation.y += dt * 0.6;
+      tree.star.halo.material.opacity = 0.75 + Math.sin(t * 1.8) * 0.2;
+    }
+
+    cards.update(t, dt);
+
+    // 入场
+    if (intro.t < intro.dur) {
+      intro.t += dt;
+      const k = easeOut(Math.min(1, intro.t / intro.dur));
+      tmpP.lerpVectors(intro.fromP, camHome, k);
+      camera.position.copy(tmpP);
+      camera.lookAt(targetHome);
+      if (intro.t >= intro.dur) { controls.enabled = true; controls.target.copy(targetHome); }
+    } else if (focusState && focusState.tween) {
+      const tw = focusState.tween;
+      tw.t += dt;
+      const k = easeInOut(Math.min(1, tw.t / tw.dur));
+      camera.position.lerpVectors(tw.fromP, tw.toP, k);
+      controls.target.lerpVectors(tw.fromT, tw.toT, k);
+      if (tw.t >= tw.dur) { focusState.tween = null; controls.enabled = true; }
+    } else {
+      controls.update();
+    }
+
+    // 悬停（节流）
+    hoverCooldown -= dt;
+    if (controls.enabled && mouseMoved && hoverCooldown <= 0) {
+      hoverCooldown = 0.1;
+      mouseMoved = false;
+      const hit = castAt(lastMouse.x, lastMouse.y);
+      cards.setHover(hit);
+      renderer.domElement.style.cursor = hit ? "pointer" : "";
+    }
+
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+    shotFrames++;
+    if (shotMode && shotFrames === 4) {
+      try {
+        const gl = renderer.getContext();
+        console.log("[DBG] drawingBuffer:", gl.drawingBufferWidth, "x", gl.drawingBufferHeight);
+        const c2 = document.createElement("canvas");
+        c2.width = 32; c2.height = 32;
+        const cx2 = c2.getContext("2d");
+        cx2.drawImage(renderer.domElement, 0, 0, 32, 32);
+        const px = [...cx2.getImageData(16, 16, 1, 1).data];
+        const px2 = [...cx2.getImageData(8, 24, 1, 1).data];
+        console.log("[DBG] centerPixel:", px.join(","), " lowerPixel:", px2.join(","));
+      } catch (e) { console.log("[DBG] probe fail:", e.message); }
+      const wp = new THREE.Vector3();
+      console.log("[DBG] render:", JSON.stringify(renderer.info.render));
+      console.log("[DBG] cam:", camera.position.toArray().map((n) => n.toFixed(2)).join(","),
+        "target:", controls.target.toArray().map((n) => n.toFixed(2)).join(","));
+      console.log("[DBG] sceneChildren:", scene.children.length,
+        "cards:", cards.cards.length,
+        "treePos:", tree.group.position.toArray().join(","));
+      tree.group.traverse((o) => { if (o.isMesh) { o.getWorldPosition(wp); console.log("[DBG] mesh:", o.type, "worldY:", wp.y.toFixed(2), "visible:", o.visible); } });
+    }
+  }
+  tick();
+
+  /* ---------- 鼠标位置 ---------- */
+  const lastMouse = { x: -999, y: -999 };
+
+  /* ---------- 自适应 ---------- */
+  addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+    if (composer) composer.setSize(innerWidth, innerHeight);
+    if (bloomPass) bloomPass.setSize(innerWidth, innerHeight);
+  });
+
+  window.__bootStage = "app-ready";
+  app = { cards, items: [] };
+  Object.defineProperty(app, "items", { get: () => items });
+  window.__bootStage = "done";
+}
+
+/* ---------- WebGL 支持 ---------- */
+function checkWebGL() {
+  try {
+    const c = document.createElement("canvas");
+    return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
+  } catch (e) { return false; }
+}

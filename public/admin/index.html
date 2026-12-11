@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>圣诞树 · 后台</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-body">
+
+<!-- 登录 -->
+<div id="loginView" class="center-view">
+  <div class="admin-card login-card">
+    <h1>🎄 圣诞树 · 小后屋</h1>
+    <input type="password" id="pwd" placeholder="管理密码" autocomplete="current-password">
+    <button id="loginBtn" class="primary">开门 🔑</button>
+    <p id="loginErr"></p>
+    <a class="back" href="/">← 回到树下</a>
+  </div>
+</div>
+
+<!-- 后台 -->
+<div id="dashView" style="display:none">
+  <header class="admin-top">
+    <h1>🎄 圣诞树管理</h1>
+    <button id="logoutBtn" class="chip">🚪</button>
+  </header>
+
+  <main class="admin-main">
+    <!-- 数据 -->
+    <section class="admin-card">
+      <h2>今天的数据 ✨</h2>
+      <div class="stat-row">
+        <div class="stat"><b id="stVisitsToday">-</b><span>今日访客</span></div>
+        <div class="stat"><b id="stVisitsTotal">-</b><span>总访客</span></div>
+        <div class="stat"><b id="stBlessToday">-</b><span>今日祝福</span></div>
+        <div class="stat"><b id="stBlessTotal">-</b><span>总祝福</span></div>
+        <div class="stat"><b id="stHidden">-</b><span>小秘密 🔒</span></div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="admin-card">
+      <h2>活动设置 🎛️</h2>
+      <div class="form-row">
+        <label>树的名称</label>
+        <input id="setName" maxlength="24" placeholder="例如：小星的圣诞树">
+      </div>
+      <div class="form-row toggle-row">
+        <label class="hidden-check" style="margin:0">
+          <input type="checkbox" id="setEnabled"> 🎄 开启活动
+          <span class="tip">（关闭后大家只能看树，不能挂祝福）</span>
+        </label>
+      </div>
+      <button id="saveSettings" class="primary">保存</button>
+
+    </section>
+
+    <!-- 祝福列表 -->
+    <section class="admin-card">
+      <h2>所有祝福 💌</h2>
+      <div class="filter-row">
+        <button class="f-chip active" data-f="all">全部</button>
+        <button class="f-chip" data-f="normal">公开</button>
+        <button class="f-chip" data-f="hidden">小秘密</button>
+      </div>
+      <div id="blessList"></div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+<script src="admin.js"></script>
+</body>
+</html>

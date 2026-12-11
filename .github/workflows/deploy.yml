@@ -1,0 +1,105 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Ensure D1 database
+        run: |
+          TOKEN="${{ secrets.CLOUDFLARE_API_TOKEN }}"
+          ACC=$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts" | jq -r '.result[0].id // empty')
+          if [ -z "$ACC" ]; then echo "::error::无法获取 Cloudflare 账户，请检查 CLOUDFLARE_API_TOKEN secret"; exit 1; fi
+          echo "ACCOUNT_ID=$ACC" >> "$GITHUB_ENV"
+
+          DB_ID=""
+          for i in 1 2 3 4 5; do
+            DB_ID=$(curl -s --max-time 20 -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACC/d1/database" | jq -r '.result[]? | select(.name=="christmas-tree-db") | .uuid' 2>/dev/null | head -1)
+            [ -n "$DB_ID" ] && break
+            sleep 3
+          done
+          if [ -z "$DB_ID" ]; then
+            for i in 1 2 3 4 5; do
+              DB_ID=$(curl -s --max-time 20 -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"christmas-tree-db"}' "https://api.cloudflare.com/client/v4/accounts/$ACC/d1/database" | jq -r '.result.uuid // empty' 2>/dev/null)
+              [ -n "$DB_ID" ] && break
+              sleep 3
+            done
+          fi
+          if [ -z "$DB_ID" ]; then echo "::error::D1 数据库创建失败"; exit 1; fi
+          echo "DB_ID=$DB_ID" >> "$GITHUB_ENV"
+
+      - name: Patch wrangler.toml
+        run: sed -i "s/PLACEHOLDER_D1_ID/$DB_ID/" wrangler.toml
+
+      - name: Apply D1 schema
+        run: npx wrangler d1 execute christmas-tree-db --remote --file schema.sql -y
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.ACCOUNT_ID }}
+
+      - name: Resolve Pages project name
+        run: |
+          TOKEN="${{ secrets.CLOUDFLARE_API_TOKEN }}"
+          ACC="$ACCOUNT_ID"
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACC/pages/projects/christmas-tree")
+          echo "check christmas-tree: $code" | tee cf-debug.txt
+          if [ "$code" = "200" ]; then
+            echo "PNAME=christmas-tree" >> "$GITHUB_ENV"
+          else
+            # 名字可能被占用，创建时 Cloudflare 会自动加后缀；若不存在则创建
+            jq -n '{name: "christmas-tree", production_branch: "main"}' > body.json
+            R=$(curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data @body.json "https://api.cloudflare.com/client/v4/accounts/$ACC/pages/projects")
+            echo "create: $R" >> cf-debug.txt
+            PNAME=$(echo "$R" | jq -r '.result.name // empty')
+            if [ -z "$PNAME" ]; then
+              # 已存在同名项目但 check 未命中（如权限缓存），从项目列表里找
+              PNAME=$(curl -s -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACC/pages/projects" | jq -r '.result[]? | select(.name | startswith("christmas-tree")) | .name' | head -1)
+            fi
+            if [ -z "$PNAME" ]; then echo "::error::无法确定 Pages 项目"; exit 1; fi
+            echo "PNAME=$PNAME" >> "$GITHUB_ENV"
+          fi
+
+      - name: Sync secrets
+        run: |
+          echo "${{ secrets.ADMIN_PASSWORD }}" | npx wrangler pages secret put ADMIN_PASSWORD --project-name "$PNAME"
+          echo "${{ secrets.RESEND_API_KEY }}" | npx wrangler pages secret put RESEND_API_KEY --project-name "$PNAME"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.ACCOUNT_ID }}
+
+      - name: Deploy
+        run: |
+          set -o pipefail
+          npx wrangler pages deploy public --project-name "$PNAME" --branch main --commit-dirty=true 2>&1 | tee deploy.log
+          exit ${PIPESTATUS[0]}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.ACCOUNT_ID }}
+
+      - name: Deploy proxy worker (custom domain)
+        run: npx wrangler deploy --config worker/wrangler.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.ACCOUNT_ID }}
+
+      - name: Summary
+        run: |
+          PURL="https://$PNAME.pages.dev"
+          echo "项目: $PNAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "线上地址: https://christmas.lightning-team.top" >> "$GITHUB_STEP_SUMMARY"

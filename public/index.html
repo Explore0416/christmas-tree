@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>圣诞树</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+
+<header id="topbar">
+  <h1 id="treeTitle">圣诞树</h1>
+  <p id="treeSub">挂上你的祝福 ✨</p>
+</header>
+
+<div id="activityOff">🌙 活动暂时没有开启，先看看树吧</div>
+
+<div id="hint">拖动旋转 · 滚轮缩放 · 点一点小挂件</div>
+
+<div id="toolbar">
+  <button id="btnMusic" class="chip" title="背景音乐">🎵</button>
+  <button id="btnMode" class="chip" title="画质">⚙️</button>
+  <button id="btnBless" class="primary">挂个祝福 🎁</button>
+</div>
+
+<!-- 模式选择 -->
+<div id="modeOverlay" class="overlay">
+  <div class="mode-box">
+    <h2>选一种看法吧 🎄</h2>
+    <div class="mode-cards">
+      <button id="modeBalanced" class="mode-card">
+        <span class="mode-emoji">🌿</span>
+        <b>均衡</b>
+        <small>顺滑轻盈<br>适合大多数设备</small>
+      </button>
+      <button id="modeRefined" class="mode-card">
+        <span class="mode-emoji">✨</span>
+        <b>精致</b>
+        <small>超清画质<br>每根松针都看得清</small>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 祝福弹窗 -->
+<div id="blessModal" class="overlay">
+  <div class="modal bless-box">
+    <button class="close" id="blessClose">✕</button>
+    <h2>挑一张卡片 💌</h2>
+    <div class="card-row">
+      <button class="card-pick" data-type="santa"><canvas></canvas><span>圣诞老人</span></button>
+      <button class="card-pick" data-type="bell"><canvas></canvas><span>小红铃铛</span></button>
+      <button class="card-pick" data-type="card"><canvas></canvas><span>温暖贺卡</span></button>
+    </div>
+
+    <h2>写点什么 🖊️</h2>
+    <div class="q-row" id="questionRow"></div>
+    <div class="text-wrap">
+      <textarea id="blessText" maxlength="120" placeholder="把想说的话写在这里…"></textarea>
+      <div class="text-tools">
+        <button id="btnEmoji" type="button" title="Emoji">😊</button>
+        <button id="btnSticker" type="button" title="表情包">颜文字</button>
+        <span id="charCount">0/120</span>
+      </div>
+      <div id="emojiPanel" class="pop"></div>
+      <div id="stickerPanel" class="pop"></div>
+    </div>
+
+    <h2>签个名 ✍️</h2>
+    <div class="sign-row">
+      <div class="avatar-row" id="avatarRow"></div>
+      <input id="blessNick" maxlength="16" placeholder="你的名字">
+    </div>
+    <input type="file" id="avatarFile" accept="image/*" style="display:none">
+
+    <label class="hidden-check">
+      <span class="hc-main">
+        <input type="checkbox" id="hiddenCheck">
+        <b>🔒 仅 TA 可看</b>
+      </span>
+      <span class="tip">勾选后这条会变成小秘密，只有树主人能看到</span>
+    </label>
+
+    <button id="blessSubmit" class="primary big">挂上树 🎄</button>
+  </div>
+</div>
+
+<!-- 详情弹窗 -->
+<div id="detailModal" class="overlay">
+  <div class="modal detail-box">
+    <button class="close" id="detailClose">✕</button>
+    <canvas id="detailCard"></canvas>
+    <p id="detailText"></p>
+    <div class="detail-sign">
+      <span id="detailAvatar"></span>
+      <b id="detailNick"></b>
+      <span id="detailTime"></span>
+    </div>
+    <p id="detailQuestion"></p>
+    <p id="detailLock"></p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

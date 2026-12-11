@@ -1,0 +1,11 @@
+name = "christmas-tree-proxy"
+main = "src/worker.js"
+compatibility_date = "2024-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "christmas.lightning-team.top", custom_domain = true }
+]
+
+[observability]
+enabled = false
