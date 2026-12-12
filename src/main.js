@@ -67,16 +67,25 @@ const ui = initUI({
   uploadAvatar: (dataUrl) => api.uploadAvatar(dataUrl),
   onSubmit: async (payload) => {
     const r = await api.post(apiBase + "/blessings", payload);
-    window.__lastSubmit = { keys: r && Object.keys(r), hasItem: !!(r && r.item), appSet: !!app, ts: Date.now() };
-    if (r && r.item && app) {
-      try {
-        app.cards.addBlessing(r.item);
-        app.items.push(r.item);
-        focusCardByItem(r.item);
-      } catch (e) {
-        console.warn("3D 挂卡异常（祝福已保存，刷新后可见）:", e);
+    // 服务端说已经挂过了：其实祝福就在树上，直接收工，别让人反复重试
+    if (r && r.error === "duplicate") {
+      toast("这句话已经在树上啦，去树边找找吧 🎄", 3200);
+      return true;
+    }
+    // 只要服务端存下了就算成功；3D 场景没就绪时刷新一下也能看到
+    if (r && r.item) {
+      if (app) {
+        try {
+          app.cards.addBlessing(r.item);
+          app.items.push(r.item);
+          focusCardByItem(r.item);
+        } catch (e) {
+          console.warn("3D 挂卡异常（祝福已保存，刷新后可见）:", e);
+        }
+        toast(onlyHangUrl ? "挂好啦！记得前往查看页面看看它 📎" : "挂好啦！你的祝福已经在树上了 🎄");
+      } else {
+        toast("挂好啦！刷新一下就能在树上看到 🎄", 3200);
       }
-      toast(onlyHangUrl ? "挂好啦！记得前往查看页面看看它 📎" : "挂好啦！你的祝福已经在树上了 🎄");
       return true;
     }
     toast(BLESS_ERRORS[r && r.error] || "网络不太顺畅，再试一次吧 ☁️");
@@ -285,6 +294,9 @@ async function boot(modeName) {
   const tree = createTree(scene, Q, rng);
   window.__bootStage = "cards";
   const cards = new CardSystem(scene, Q, rng, camera);
+  // 尽早暴露 app：后面场景哪怕出问题，挂祝福也照常可用（祝福以服务端为准）
+  app = { cards };
+  Object.defineProperty(app, "items", { get: () => items });
   window.__bootStage = "mini-trees";
 
   // 远景精致小树：前 8 棵作为"群岛"——别人的圣诞树（没人入驻时就是纯雪景）
@@ -663,13 +675,11 @@ async function boot(modeName) {
   });
 
   window.__bootStage = "app-ready";
-  app = { cards, items: [] };
   ui.hideLoader();
   if (treeSlug) {
     const hb = document.getElementById("btnHome");
     if (hb) hb.style.display = "";
   }
-  Object.defineProperty(app, "items", { get: () => items });
   window.__bootStage = "done";
 }
 
