@@ -452,6 +452,9 @@ textarea::placeholder { color: rgba(210, 200, 180, 0.45); }
 @keyframes spin { to { transform: rotate(360deg); } }
 #bootLoader.hide { opacity: 0; pointer-events: none; }
 
+/* 画质选择必须在加载遮罩之上：新访客没有画质偏好时，遮罩会盖住选择框导致永远卡在"正在点亮小树" */
+#modeOverlay { z-index: 60; }
+
 .pwd-box { display: flex; flex-direction: column; gap: 12px; width: min(320px, 80vw); margin: 0 auto; }
 .pwd-box input {
   background: rgba(255, 255, 255, 0.07);

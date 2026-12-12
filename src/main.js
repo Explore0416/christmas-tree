@@ -126,12 +126,36 @@ $("#btnMap").addEventListener("click", async () => {
 if (!mode) {
   ui.showMode();
 } else {
-  boot(mode === "refined" ? "refined" : "balanced");
+  boot(mode === "refined" ? "refined" : "balanced").catch((e) => {
+    console.error("启动失败:", e);
+    bootFail("小树没点亮成功，点一下刷新试试 🔄");
+  });
+  // 兜底：任何环节卡住都不要无限转圈
+  setTimeout(() => {
+    if (["done", "failed", "no-webgl", "pwd-gate"].includes(window.__bootStage)) return;
+    bootFail("加载有点慢，点一下刷新试试 🔄");
+  }, 9000);
+}
+
+/** 加载失败时的兜底提示：把加载遮罩变成可点击重试，而不是一直转圈 */
+function bootFail(msg, stage = "failed") {
+  window.__bootStage = stage;
+  const el = document.getElementById("bootLoader");
+  if (!el) { toast(msg, 6000); return; }
+  el.classList.remove("hide");
+  const p = el.querySelector("p");
+  if (p) p.textContent = msg;
+  el.style.cursor = "pointer";
+  el.addEventListener("click", () => location.reload(), { once: true });
 }
 
 async function boot(modeName) {
   window.__bootStage = "start";
-  if (!checkWebGL()) { window.__bootStage = "no-webgl"; return; }
+  if (!checkWebGL()) {
+    window.__bootStage = "no-webgl";
+    bootFail("这个浏览器画不出 3D 小树 🌙 换个浏览器或打开硬件加速再试试", "no-webgl");
+    return;
+  }
   const Q = QUALITY[modeName];
 
   window.__bootStage = "renderer";
