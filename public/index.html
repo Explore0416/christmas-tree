@@ -23,10 +23,11 @@
 <div id="toolbar">
   <button id="btnMusic" class="chip" title="背景音乐">🎵</button>
   <button id="btnMode" class="chip" title="画质">⚙️</button>
+  <button id="btnMap" class="chip" title="群岛地图">🗺️</button>
   <button id="btnBless" class="primary">挂个祝福 🎁</button>
-  <button id="btnApply" class="chip apply-chip" title="申请我的圣诞树">🌱</button>
 </div>
 <button id="btnHome" class="chip home-chip" style="display:none" title="回到主树">🌲</button>
+<div id="islandTip"></div>
 <div id="onlyHangBar" style="display:none">📎 这棵树只接受祝福挂载，完整祝福请前往 <a id="onlyHangLink" target="_blank" rel="noopener">查看页面</a> 查看</div>
 
 <div id="bootLoader">
@@ -107,6 +108,17 @@
   </div>
 </div>
 
+<!-- 群岛地图 -->
+<div id="mapModal" class="overlay">
+  <div class="modal map-box">
+    <button class="close" id="mapClose">✕</button>
+    <h2>圣诞树群岛 🗺️</h2>
+    <p class="map-sub" id="mapSub"></p>
+    <div class="map-board" id="mapBoard"></div>
+    <button id="btnApply" class="map-apply" style="display:none">🌱 申请我的圣诞树</button>
+  </div>
+</div>
+
 <!-- 申请弹窗 -->
 <div id="applyModal" class="overlay">
   <div class="modal apply-box">
@@ -117,18 +129,6 @@
     <div class="form-line"><label>联系方式</label><input id="applyContact" maxlength="60" placeholder="邮箱或手机号（用于通知审核结果）"></div>
     <div class="form-line"><label>申请理由</label><textarea id="applyReason" maxlength="300" style="height:80px" placeholder="想把这棵树用在哪里？"></textarea></div>
     <button id="applySubmit" class="primary big">提交申请 💌</button>
-  </div>
-</div>
-
-<!-- 岛卡片 -->
-<div id="islandCard" class="overlay">
-  <div class="modal island-box">
-    <button class="close" id="islandClose">✕</button>
-    <div class="island-emoji">🌲</div>
-    <h2 id="islandTitle">圣诞树</h2>
-    <p id="islandOwner" class="island-owner"></p>
-    <p id="islandNote" class="island-note" style="display:none"></p>
-    <button id="islandGo" class="primary big">前往这棵树 →</button>
   </div>
 </div>
 

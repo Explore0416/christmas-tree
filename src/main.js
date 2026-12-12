@@ -76,6 +76,53 @@ const ui = initUI({
   },
 });
 
+/* ---------- 群岛数据（地图与 3D 小树共用） ---------- */
+const islands = [];        // 所有公开的子树（别人的圣诞树）
+let currentTitle = null;   // 当前这棵树的名字：地图里标"你在这里"
+let mainTreeName = null;   // 主圣诞树的名字：子树页面上可以回主树
+let syncScene = null;      // boot 里注册：岛数据变化时同步 3D 小树
+
+function loadIslands() {
+  return api.islands()
+    .then((r) => {
+      if (!r || !Array.isArray(r.islands)) return islands;
+      islands.length = 0;
+      islands.push(...r.islands.filter((it) => it.slug !== treeSlug));
+      const badge = $("#btnMap");
+      badge.dataset.n = String(islands.length);
+      badge.title = islands.length ? `群岛地图 · ${islands.length} 棵别人的圣诞树` : "群岛地图";
+      if (syncScene) syncScene();
+      return islands;
+    })
+    .catch(() => islands);
+}
+
+function mapPayload() {
+  return {
+    islands: treeSlug
+      ? [{ slug: "", href: "/", title: mainTreeName || "主圣诞树", meta: "点这里回主树", owner: "", blessings: 0, needPassword: false }, ...islands]
+      : islands,
+    current: { slug: treeSlug, title: currentTitle },
+    canApply: !treeSlug,
+  };
+}
+
+const islandsReady = loadIslands();
+if (treeSlug) {
+  api.get("/api/config").then((c) => { if (c && c.name) mainTreeName = c.name; });
+}
+
+$("#btnMap").addEventListener("click", async () => {
+  ui.showIslandTip(null);
+  if (treeSlug && !currentTitle) {
+    // 3D 场景没跑起来时（如 WebGL 不可用）也要能在地图里看到这棵树的名字
+    const c = await api.get(apiBase + "/config");
+    if (c && (c.title || c.name)) currentTitle = c.title || c.name;
+  }
+  ui.openMap(mapPayload());
+  loadIslands().then(() => ui.openMap(mapPayload())); // 后台刷新一次，刚批准的树也能出现
+});
+
 if (!mode) {
   ui.showMode();
 } else {
@@ -208,7 +255,7 @@ async function boot(modeName) {
   const cards = new CardSystem(scene, Q, rng, camera);
   window.__bootStage = "mini-trees";
 
-  // 远景精致小树（主树页面上，前几棵是"群岛"：别人的圣诞树）
+  // 远景精致小树：前 8 棵作为"群岛"——别人的圣诞树（没人入驻时就是纯雪景）
   const miniGroups = [];
   if (Q.miniTrees) {
     const miniNeedleMat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.05, color: 0xffffff });
@@ -230,50 +277,43 @@ async function boot(modeName) {
       });
       miniGroups.push(t);
     });
-    // 群岛标记：岛树顶部放一颗缓缓浮动的光珠 + 透明碰撞柱
-    if (!treeSlug) {
-      const islandBeacons = [];
-      miniGroups.forEach((t) => {
-        const beacon = new THREE.Sprite(new THREE.SpriteMaterial({
-          map: glowSprite("180,220,255", 128), transparent: true,
-          blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85,
-        }));
-        beacon.scale.setScalar(0.5);
-        beacon.position.set(0, 2.7, 0);
-        beacon.userData.isBeacon = true;
-        t.add(beacon);
-        islandBeacons.push(beacon);
-        const hit = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.9, 0.9, 3.4, 8),
-          new THREE.MeshBasicMaterial({ visible: false })
-        );
-        hit.position.set(0, 1.7, 0);
-        hit.userData.islandHit = true;
-        t.add(hit);
-      });
-      window.__islandBeacons = islandBeacons;
-      window.__islandHits = miniGroups.map((t) => t.children.find((c) => c.userData.islandHit));
-    }
   }
 
-  /* ---------- 群岛数据与交互（主树页面） ---------- */
-  if (!treeSlug) {
-    api.get("/api/islands").then((r) => {
-      const list = (r && r.islands) || [];
-      const hits = window.__islandHits || [];
-      const beacons = window.__islandBeacons || [];
-      list.slice(0, hits.length).forEach((island, i) => {
-        if (hits[i]) {
-          hits[i].userData.island = island;
-          if (beacons[i]) beacons[i].userData.island = island;
-        }
-      });
-      islands.push(...list.slice(0, hits.length));
-      if (list.length > 0) {
-        $("#treeSub").textContent = "树旁的小树是别人的圣诞树，点一点就能串门 ✨";
-      }
+  /* ---------- 群岛：别人的圣诞树 ---------- */
+  const islandHits = [];     // 3D 场景里可点的小树
+  const islandBeacons = [];  // 小树顶上缓缓浮动的光珠
+
+  // 只有真实存在的岛才挂光珠和点击热区，避免"看着能点却点不动"
+  function syncIslandScene() {
+    islandHits.forEach((h) => { if (h.parent) h.parent.remove(h); });
+    islandBeacons.forEach((b) => { if (b.parent) b.parent.remove(b); });
+    islandHits.length = 0;
+    islandBeacons.length = 0;
+    islands.slice(0, miniGroups.length).forEach((island, i) => {
+      const host = miniGroups[i];
+      const beacon = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowSprite("180,220,255", 128), transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85,
+      }));
+      beacon.scale.setScalar(0.5);
+      beacon.position.set(0, 2.7, 0);
+      beacon.userData.island = island;
+      host.add(beacon);
+      islandBeacons.push(beacon);
+
+      const hit = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.9, 0.9, 3.4, 8),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.set(0, 1.7, 0);
+      hit.userData.island = island;
+      host.add(hit);
+      islandHits.push(hit);
     });
   }
+
+  islandsReady.then(() => { if (miniGroups.length) syncIslandScene(); });
+  syncScene = () => { if (miniGroups.length) syncIslandScene(); };
 
   // 后期
   let composer = null, bloomPass = null;
@@ -305,14 +345,13 @@ async function boot(modeName) {
   let items = [];
   let isAdmin = false;
   let onlyHangUrl = null;
-  const islands = [];
 
   ui.hideLoader();
 
   if (treeSlug) {
     $("#btnHome").style.display = "";
+    $("#btnHome").addEventListener("click", () => { location.href = "/"; });
   } else {
-    $("#btnApply").style.display = "";
     ui.initApply(async (payload) => {
       const r = await api.post("/api/apply", payload);
       if (r && r.ok) { toast("申请已提交，等待审核 ✨ 邮件已寄出"); return true; }
@@ -342,6 +381,7 @@ async function boot(modeName) {
       return; // 验证前不加载场景数据
     }
     const name = (cfg && cfg.title) || (cfg && cfg.name) || DEFAULT_NAME;
+    currentTitle = name;
     document.title = name;
     $("#treeTitle").textContent = name;
     if (cfg && cfg.enabled === false) {
@@ -394,18 +434,16 @@ async function boot(modeName) {
     const dt = performance.now() - downInfo.t;
     downInfo = null;
     if (Math.hypot(dx, dy) > 9 || dt > 700) return;   // 是拖动，不是点击
-    // 群岛树点击（主树页面）
-    if (!treeSlug) {
-      pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(window.__islandHits || [], false);
-      if (hits.length) {
-        const island = hits[0].object.userData.island;
-        if (island) {
-          ui.showIslandCard(island);
-          return;
-        }
-      }
+    // 群岛：点别人的小树直接切过去
+    pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const islandHit = raycaster.intersectObjects(islandHits, false)[0];
+    if (islandHit && islandHit.object.userData.island) {
+      const island = islandHit.object.userData.island;
+      ui.showIslandTip(null);
+      toast(`正在前往「${island.title}」…`, 1200);
+      location.href = "/t/" + island.slug;
+      return;
     }
     const hit = castAt(e.clientX, e.clientY);
     if (hit) {
@@ -425,6 +463,8 @@ async function boot(modeName) {
     mouseMoved = true;
     lastMouse.x = e.clientX; lastMouse.y = e.clientY;
   });
+
+  renderer.domElement.addEventListener("pointerleave", () => ui.showIslandTip(null));
 
   $("#detailClose").addEventListener("click", () => restoreCamera());
   $("#detailModal").addEventListener("click", (e) => {
@@ -506,9 +546,8 @@ async function boot(modeName) {
     cards.update(t, dt);
 
     // 群岛光珠浮动
-    const beacons = window.__islandBeacons || [];
-    for (let i = 0; i < beacons.length; i++) {
-      const b = beacons[i];
+    for (let i = 0; i < islandBeacons.length; i++) {
+      const b = islandBeacons[i];
       if (b && b.material) {
         b.position.y = 2.7 + Math.sin(t * 1.6 + i) * 0.12;
         b.material.opacity = 0.55 + Math.sin(t * 2.1 + i * 1.3) * 0.25;
@@ -541,13 +580,15 @@ async function boot(modeName) {
       mouseMoved = false;
       const hit = castAt(lastMouse.x, lastMouse.y);
       cards.setHover(hit);
-      let islandHover = false;
-      if (!hit && !treeSlug) {
+      let island = null;
+      if (!hit) {
         pointer.set((lastMouse.x / innerWidth) * 2 - 1, -(lastMouse.y / innerHeight) * 2 + 1);
         raycaster.setFromCamera(pointer, camera);
-        islandHover = (raycaster.intersectObjects(window.__islandHits || [], false) || []).length > 0;
+        const ih = raycaster.intersectObjects(islandHits, false)[0];
+        if (ih) island = ih.object.userData.island || null;
       }
-      renderer.domElement.style.cursor = (hit || islandHover) ? "pointer" : "";
+      ui.showIslandTip(island, lastMouse.x, lastMouse.y);
+      renderer.domElement.style.cursor = (hit || island) ? "pointer" : "";
     }
 
     if (composer) composer.render();

@@ -187,12 +187,23 @@ export async function onRequest(context) {
       return json({ ok: true });
     }
 
-    /* 群岛：公开的子树 */
+    /* 群岛：公开的子树（3D 场景取前 8 棵，地图展示全部） */
     if (method === "GET" && path === "/api/islands") {
       const rows = await env.DB.prepare(
-        "SELECT slug, title, owner FROM trees WHERE public = 1 AND enabled = 1 ORDER BY created DESC LIMIT 8"
+        `SELECT t.slug, t.title, t.owner, t.need_password,
+                (SELECT COUNT(*) FROM blessings b WHERE b.tree_slug = t.slug AND b.hidden = 0) AS blessings
+           FROM trees t
+          WHERE t.public = 1 AND t.enabled = 1
+          ORDER BY t.created DESC LIMIT 60`
       ).all();
-      return json({ islands: rows.results || [] });
+      const islands = (rows.results || []).map((r) => ({
+        slug: r.slug,
+        title: r.title,
+        owner: r.owner,
+        needPassword: !!r.need_password,
+        blessings: r.blessings || 0,
+      }));
+      return json({ islands });
     }
 
     /* 申请一棵圣诞树 */

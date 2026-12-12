@@ -114,6 +114,15 @@ export function initUI(opts) {
   $("#blessClose").addEventListener("click", closeBless);
   $("#detailClose").addEventListener("click", () => $("#detailModal").classList.remove("show"));
 
+  // 群岛地图：点空白处或 ✕ 关闭，点岛卡前往
+  const mapModal = $("#mapModal");
+  $("#mapClose").addEventListener("click", () => mapModal.classList.remove("show"));
+  mapModal.addEventListener("click", (e) => {
+    if (e.target === mapModal) { mapModal.classList.remove("show"); return; }
+    const node = e.target.closest("[data-href]");
+    if (node) location.href = node.dataset.href;
+  });
+
   buildBlessForm(opts);
   buildPickers();
 
@@ -132,7 +141,7 @@ export function initUI(opts) {
     setTimeout(() => openBless(), 600);
   }
 
-  return { showMode, toast, hideLoader, initApply, showPwdGate, showIslandCard };
+  return { showMode, toast, hideLoader, initApply, showPwdGate, openMap, showIslandTip };
 }
 
 function buildPickers() {
@@ -433,26 +442,82 @@ export function showPwdGate(verify) {
   document.getElementById("treePwd").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
 }
 
-/* ---------- 群岛卡片 ---------- */
-export function showIslandCard(island) {
-  const card = document.getElementById("islandCard");
-  if (!card) return;
-  document.getElementById("islandTitle").textContent = island.title || "圣诞树";
-  document.getElementById("islandOwner").textContent = "by " + (island.owner || "神秘人");
-  const note = document.getElementById("islandNote");
-  note.style.display = "none";
-  const go = document.getElementById("islandGo");
-  go.textContent = "前往这棵树 →";
-  card.classList.add("show");
-  card.dataset.slug = island.slug;
-}
-export function bindIslandCard() {
-  const card = document.getElementById("islandCard");
-  if (!card) return;
-  document.getElementById("islandClose").addEventListener("click", () => card.classList.remove("show"));
-  card.addEventListener("click", (e) => { if (e.target === card) card.classList.remove("show"); });
-  document.getElementById("islandGo").addEventListener("click", () => {
-    const slug = card.dataset.slug;
-    if (slug) location.href = "/t/" + slug;
+/* ---------- 群岛地图 ---------- */
+
+/** 渲染并打开群岛地图：当前所在树 + 所有公开子树，点一下直接前往 */
+export function openMap({ islands, current, canApply }) {
+  const modal = document.getElementById("mapModal");
+  const board = document.getElementById("mapBoard");
+  if (!modal || !board) return;
+
+  const meSlug = (current && current.slug) || "";
+  const others = (islands || [])
+    .filter((it) => it.slug !== meSlug)
+    .sort((a, b) => (b.blessings || 0) - (a.blessings || 0) || String(a.title).localeCompare(String(b.title), "zh"));
+
+  const mkNode = ({ title, meta, href, current: isMe, lock }) => {
+    const el = document.createElement(href !== undefined ? "button" : "div");
+    el.className = "map-node" + (isMe ? " current" : "");
+    if (href !== undefined) { el.type = "button"; el.dataset.href = href; }
+    const icon = document.createElement("span");
+    icon.className = "map-tree";
+    icon.textContent = isMe ? "🌲" : "🎄";
+    const name = document.createElement("b");
+    name.className = "map-name";
+    name.textContent = title || "圣诞树";
+    const info = document.createElement("small");
+    info.className = "map-meta";
+    info.textContent = meta;
+    el.append(icon, name, info);
+    if (lock) {
+      const lk = document.createElement("span");
+      lk.className = "map-lock";
+      lk.textContent = "🔐";
+      el.append(lk);
+    }
+    return el;
+  };
+
+  board.innerHTML = "";
+  board.appendChild(mkNode({
+    title: (current && current.title) || "你的圣诞树",
+    meta: "你在这里",
+    current: true,
+  }));
+  others.forEach((it) => {
+    board.appendChild(mkNode({
+      title: it.title,
+      meta: it.meta || `by ${it.owner || "神秘人"} · ${it.blessings || 0} 条祝福`,
+      href: it.href || "/t/" + it.slug,
+      lock: it.needPassword,
+    }));
   });
+  if (!others.length) {
+    const empty = document.createElement("p");
+    empty.className = "map-empty";
+    empty.innerHTML = "还没有别的圣诞树入驻群岛 🏝️<br>把链接发给朋友，或批准一份申请，他们的树就会出现在这里";
+    board.appendChild(empty);
+  }
+
+  const sub = document.getElementById("mapSub");
+  if (sub) {
+    sub.textContent = others.length
+      ? `共 ${others.length} 棵别人的树，点一棵就去串门 ✨`
+      : "群岛还在等第一位客人";
+  }
+  const applyBtn = document.getElementById("btnApply");
+  if (applyBtn) applyBtn.style.display = canApply ? "" : "none";
+  modal.classList.add("show");
+}
+
+/** 3D 场景里悬停小树时的提示气泡 */
+export function showIslandTip(island, x = 0, y = 0) {
+  const tip = document.getElementById("islandTip");
+  if (!tip) return;
+  if (!island) { tip.classList.remove("show"); return; }
+  tip.textContent = `🏝️ ${island.title || "圣诞树"} · 点击前往`;
+  const w = tip.offsetWidth || 160;
+  tip.style.left = Math.max(8, Math.min(x + 16, innerWidth - w - 12)) + "px";
+  tip.style.top = Math.min(y + 18, innerHeight - 52) + "px";
+  tip.classList.add("show");
 }

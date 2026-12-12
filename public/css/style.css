@@ -354,8 +354,80 @@ textarea::placeholder { color: rgba(210, 200, 180, 0.45); }
 }
 
 /* ---------- 用户系统 / 群岛 ---------- */
-.apply-chip { font-size: 16px; }
 .home-chip { position: fixed; top: 18px; left: 18px; z-index: 7; }
+
+#btnMap { position: relative; }
+#btnMap[data-n]:not([data-n="0"])::after {
+  content: attr(data-n);
+  position: absolute; top: -4px; right: -4px;
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--red-deep); color: #fff8ec;
+  font-size: 11px; line-height: 18px; text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- 群岛地图 ---------- */
+.map-box { width: min(680px, 100%); }
+.map-sub { font-size: 13px; color: var(--text-dim); margin: -4px 0 14px; line-height: 1.6; }
+.map-board {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  gap: 10px; max-height: 56vh; overflow-y: auto; padding: 6px 2px 8px;
+  scrollbar-width: none;
+}
+.map-board::-webkit-scrollbar { display: none; }
+.map-node {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 18px 10px 14px; border-radius: 18px; border: 1px solid rgba(255, 224, 168, 0.16);
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(214, 232, 255, 0.16), transparent 62%),
+    rgba(18, 23, 48, 0.55);
+  color: var(--text); font-family: var(--font); cursor: pointer; text-align: center;
+  transition: transform .15s, border-color .15s, background .15s;
+}
+.map-node:hover {
+  transform: translateY(-3px); border-color: rgba(240, 195, 108, 0.5);
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(214, 232, 255, 0.2), transparent 62%),
+    rgba(30, 37, 72, 0.7);
+}
+.map-tree { font-size: 30px; line-height: 1.1; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4)); }
+.map-name { font-size: 14.5px; max-width: 100%; overflow-wrap: anywhere; }
+.map-meta { font-size: 11.5px; color: var(--text-dim); }
+.map-lock { position: absolute; top: 8px; right: 9px; font-size: 12px; }
+.map-node.current {
+  cursor: default; border-color: rgba(240, 195, 108, 0.55);
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(240, 195, 108, 0.22), transparent 64%),
+    rgba(38, 35, 42, 0.6);
+}
+.map-node.current:hover { transform: none; }
+.map-node.current::after {
+  content: "你在这里"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%);
+  background: linear-gradient(160deg, #f0c36c, #d8a24a); color: #3a2a10;
+  font-size: 11px; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.map-empty {
+  grid-column: 1 / -1; text-align: center; color: var(--text-dim);
+  font-size: 13px; line-height: 2; padding: 26px 8px 18px;
+}
+.map-apply {
+  display: block; width: 100%; margin-top: 14px; padding: 12px;
+  border-radius: 999px; border: 1px dashed rgba(240, 195, 108, 0.45);
+  background: rgba(240, 195, 108, 0.08); color: #ffe6b0; font-family: var(--font);
+  font-size: 14.5px; cursor: pointer; transition: background .15s;
+}
+.map-apply:hover { background: rgba(240, 195, 108, 0.16); }
+
+/* 3D 岛屿悬停提示 */
+#islandTip {
+  position: fixed; z-index: 8; pointer-events: none;
+  max-width: 240px; padding: 7px 12px; border-radius: 12px;
+  background: rgba(16, 20, 40, 0.9); border: 1px solid rgba(240, 195, 108, 0.3);
+  color: var(--text); font-size: 12.5px; line-height: 1.5;
+  opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .15s;
+}
+#islandTip.show { opacity: 1; transform: translateY(0); }
 
 #onlyHangBar {
   position: fixed; top: 84px; left: 50%; transform: translateX(-50%);
@@ -403,13 +475,3 @@ textarea::placeholder { color: rgba(210, 200, 180, 0.45); }
 }
 .apply-box input:focus, .apply-box textarea:focus { border-color: rgba(240, 195, 108, 0.6); }
 .apply-sub { font-size: 13px; color: var(--text-dim); line-height: 1.7; margin-bottom: 16px; }
-
-.island-box { text-align: center; width: min(360px, 100%); }
-.island-emoji { font-size: 52px; margin-bottom: 6px; }
-.island-owner { color: var(--text-dim); font-size: 14px; margin-bottom: 6px; }
-.island-note {
-  background: rgba(240, 195, 108, 0.12);
-  border: 1px solid rgba(240, 195, 108, 0.3);
-  color: #ffe6b0; font-size: 13px;
-  padding: 10px 12px; border-radius: 12px; margin: 12px 0 4px; line-height: 1.6;
-}
