@@ -205,7 +205,7 @@ async function boot(modeName) {
   window.__bootStage = "tree-build";
   const tree = createTree(scene, Q, rng);
   window.__bootStage = "cards";
-  const cards = new CardSystem(scene, Q, rng);
+  const cards = new CardSystem(scene, Q, rng, camera);
   window.__bootStage = "mini-trees";
 
   // 远景精致小树（主树页面上，前几棵是"群岛"：别人的圣诞树）

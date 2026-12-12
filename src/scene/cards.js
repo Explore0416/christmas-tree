@@ -565,10 +565,11 @@ function makeSlots(rng) {
 /* ---------- 卡片系统 ---------- */
 
 export class CardSystem {
-  constructor(scene, Q, rng) {
+  constructor(scene, Q, rng, camera) {
     this.scene = scene;
     this.Q = Q;
     this.rng = rng;
+    this.camera = camera || null;
     this.slots = makeSlots(rng);
     this.cards = [];
     this.hovered = null;
@@ -649,6 +650,13 @@ export class CardSystem {
   update(t, dt) {
     for (const c of this.cards) {
       const { slot, sway, pivot } = c;
+      // 圆形圣诞老人挂饰始终面向相机（仅绕挂点水平转向），避免转到侧面时只看到深色背板
+      if (this.camera && c.item.type === "santa") {
+        pivot.rotation.y = Math.atan2(
+          this.camera.position.x - slot.x,
+          this.camera.position.z - slot.z
+        );
+      }
       sway.rotation.z = Math.sin(t * slot.speed + slot.phase) * slot.amp * 0.55;
       sway.rotation.x = Math.sin(t * slot.speed * 0.7 + slot.phase * 1.4) * slot.amp * 0.25;
       if (c.spawnT < 1) {

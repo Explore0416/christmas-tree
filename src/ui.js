@@ -335,7 +335,7 @@ export function openDetail(item, opts = {}) {
     ctx.save(); ctx.scale(s, s);
     if (item.type === "santa") paintSanta(ctx, 512, 640, item, img);
     else if (item.type === "card") paintGreet(ctx, 512, 640, item, img);
-    else paintBellTile(ctx, W, H, item);
+    else paintBellTile(ctx, 512, 640, item); // 与其余卡面同一虚拟坐标系（ctx 已按 W/512 缩放），否则铃铛只画在画布左上角
     ctx.restore();
   };
   drawWith(null);
