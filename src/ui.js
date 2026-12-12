@@ -132,7 +132,7 @@ export function initUI(opts) {
     setTimeout(() => openBless(), 600);
   }
 
-  return { showMode, toast };
+  return { showMode, toast, hideLoader, initApply, showPwdGate, showIslandCard };
 }
 
 function buildPickers() {

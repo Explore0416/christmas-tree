@@ -95,6 +95,25 @@ async function boot(modeName) {
   });
   renderer.setPixelRatio(Q.pixelRatio);
   renderer.setSize(innerWidth, innerHeight);
+  // 软件渲染检测（SwiftShader/llvmpipe）：跳过重量级特性，避免 HalfFloat/postfx 假死
+  let _glRenderer = "";
+  function isSoftwareGL() {
+    try {
+      const gl = renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      _glRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
+      return /swiftshader|llvmpipe|software|basic render/i.test(_glRenderer);
+    } catch (e) { return false; }
+  }
+  const softGL = isSoftwareGL();
+  window.__glInfo = { renderer: _glRenderer, softGL };
+  if (softGL) {
+    renderer.setPixelRatio(1);
+    Q.msaa = 0;
+    Q.shadows = false;
+    Q.bloom = false; // UnrealBloomPass 内部 HalfFloat 目标在软件渲染下会永久假死
+  }
+
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = Q.toneMapping === "agx" ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.72;
@@ -260,11 +279,15 @@ async function boot(modeName) {
   let composer = null, bloomPass = null;
   if (Q.bloom) {
     try {
-      const rt = new THREE.WebGLRenderTarget(2, 2, {
-        samples: Q.msaa,
-        type: THREE.HalfFloatType,
-      });
-      composer = new EffectComposer(renderer, rt);
+      if (Q.msaa && !softGL) {
+        const rt = new THREE.WebGLRenderTarget(2, 2, {
+          samples: Q.msaa,
+          type: THREE.HalfFloatType,
+        });
+        composer = new EffectComposer(renderer, rt);
+      } else {
+        composer = new EffectComposer(renderer);
+      }
     } catch (e) {
       console.warn("MSAA render target unavailable, fallback:", e);
       composer = new EffectComposer(renderer);
