@@ -69,4 +69,6 @@ schema.sql         D1 数据库结构
 
 ## 📄 License
 
-MIT
+[AGPL-3.0](LICENSE)（GNU Affero General Public License v3.0）
+
+本项目采用最严格的开源 copyleft 许可证：任何修改本项目的衍生作品，以及通过网络提供服务（SaaS）的形式，都必须向用户公开对应的完整源代码。第三方依赖（如 Three.js）保留其各自的原始许可。
