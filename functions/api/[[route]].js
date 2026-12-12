@@ -264,9 +264,10 @@ export async function onRequest(context) {
       const question = body.question ? cleanText(body.question, 60) : null;
       const hidden = body.hidden ? 1 : 0;
       if (!type || !text || !nickname) return err("bad_request");
+      // 防连点：同一个人 60 秒内重复挂同一句话才拦，过后可以再挂
       const recent = await env.DB.prepare(
-        "SELECT text, nickname FROM blessings WHERE tree_slug = '' ORDER BY ts DESC LIMIT 3"
-      ).all();
+        "SELECT text, nickname FROM blessings WHERE tree_slug = '' AND ts > ? ORDER BY ts DESC LIMIT 5"
+      ).bind(Date.now() - 60 * 1000).all();
       if ((recent.results || []).some((r) => r.text === text && r.nickname === nickname)) {
         return err("duplicate", 429);
       }
@@ -355,9 +356,10 @@ export async function onRequest(context) {
         const question = body.question ? cleanText(body.question, 60) : null;
         const hidden = body.hidden ? 1 : 0;
         if (!type || !text || !nickname) return err("bad_request");
+        // 防连点：同一个人 60 秒内重复挂同一句话才拦，过后可以再挂
         const recent = await env.DB.prepare(
-          "SELECT text, nickname FROM blessings WHERE tree_slug = ? ORDER BY ts DESC LIMIT 3"
-        ).bind(slug).all();
+          "SELECT text, nickname FROM blessings WHERE tree_slug = ? AND ts > ? ORDER BY ts DESC LIMIT 5"
+        ).bind(slug, Date.now() - 60 * 1000).all();
         if ((recent.results || []).some((r) => r.text === text && r.nickname === nickname)) {
           return err("duplicate", 429);
         }

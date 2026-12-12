@@ -51,6 +51,14 @@ const pathTree = location.pathname.match(/^\/t\/([a-z0-9-]+)\/?$/);
 const treeSlug = pathTree ? pathTree[1] : null;
 const apiBase = treeSlug ? `/api/t/${treeSlug}` : "/api";
 
+/* 挂祝福失败时给用户看得懂的原因，别一律说"网络不行" */
+const BLESS_ERRORS = {
+  activity_disabled: "活动暂时没有开启哦 🌙",
+  duplicate: "这句话刚刚已经挂上去啦，换个说法再挂一次吧 ✍️",
+  bad_request: "还差一点内容，检查一下再提交吧 ✍️",
+  too_large: "头像太大啦，换一张小一点的 🙈",
+};
+
 const ui = initUI({
   onMode(m) {
     localStorage.setItem("ct_mode", m);
@@ -71,7 +79,7 @@ const ui = initUI({
       toast(onlyHangUrl ? "挂好啦！记得前往查看页面看看它 📎" : "挂好啦！你的祝福已经在树上了 🎄");
       return true;
     }
-    toast(r && r.error === "activity_disabled" ? "活动暂时没有开启哦" : "网络不太顺畅，再试一次吧 ☁️");
+    toast(BLESS_ERRORS[r && r.error] || "网络不太顺畅，再试一次吧 ☁️");
     return false;
   },
 });
